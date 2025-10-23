@@ -1,0 +1,78 @@
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
++ NDWI Time-Series and Threshold Analysis Template
+Author: FUAT BUĞRA İDRİSOĞLU
+Environment: Google Earth Engine (GEE)
+ Description: This script analyzes annual NDWI distributions for a selected study area using Sentinel-2 SR data (user-defined year range). For each year: - Calculates NDWI - Displays histogram - Estimates an automatic NDWI threshold (90th percentile)
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+//Define study area (replace with your geometry)
+var studyArea = /* color: #d63000 */ ee.Geometry.Polygon([]);
+Map.centerObject(studyArea, 11);
+
+// Define analysis years 
+var years = ee.List.sequence(20..., 20...);
+
+//Create NDWI histogram for each year
+years.evaluate(function(yearList) {
+  yearList.forEach(function(y) {
+    var start = ee.Date.fromYMD(20..., 1, 1);
+    var end = ee.Date.fromYMD(20..., 12, 31);
+
+// Sentinel-2 SR collection with cloud filter
+    var collection = ee.ImageCollection("COPERNICUS/S2_SR")
+      .filterBounds(studyArea)
+      .filterDate(start, end)
+      .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', percentage value you choose))
+      .map(function(image) {
+        var ndwi = image.normalizedDifference(['B3', 'B8']).rename('NDWI');
+        return image.addBands(ndwi).copyProperties(image, ["system:time_start"]);
+      });
+
+ // Median NDWI composite YO CAN USE MİN
+    var ndwi = collection.select('NDWI').median().clip(studyArea);
+    // Display NDWI histogram
+    var chart = ui.Chart.image.histogram(ndwi, studyArea, 10)
+      .setChartType('ColumnChart')
+      .setOptions({
+        title: 'NDWI Histogram - ' + y,
+        hAxis: { title: 'NDWI Value' },
+        vAxis: { title: 'Pixel Count' },
+        series: [{ color: 'green' }]
+      });
+    print(chart);
+  });
+});
+
+//Estimate NDWI threshold automatically (percentile)
+var thresholds = years.map(function(y) {
+  var start = ee.Date.fromYMD(y, 1, 1);
+  var end = ee.Date.fromYMD(y, 12, 31);
+
+  var collection = ee.ImageCollection("COPERNICUS/S2_SR")
+    .filterBounds(studyArea)
+    .filterDate(start, end)
+    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', percentage value you choose))
+    .map(function(img) {
+      var ndwi = img.normalizedDifference(['B3', 'B8']).rename('NDWI');
+      return img.addBands(ndwi).copyProperties(img, ["system:time_start"]);
+    });
+
+  var ndwi = collection.select('NDWI').median().clip(studyArea);
+
+  // Calculate ...th percentile NDWI value
+  var stats = ndwi.reduceRegion({
+    reducer: ee.Reducer.percentile([....]),
+    geometry: studyArea,
+    scale: 10,
+    maxPixels: 1e13
+  });
+
+  return ee.Feature(null, {
+    'year': y,
+    'ndwi_threshold_....th_percentile': stats.get('NDWI')
+  });
+});
+
+//Print results table
+var thresholdFC = ee.FeatureCollection(thresholds);
+print("Automatic NDWI Thresholds (....th percentile):", thresholdFC);
